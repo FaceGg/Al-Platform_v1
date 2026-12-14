@@ -3212,3 +3212,9 @@ Task 1–14 的业务实现、迁移、测试和远程 required jobs 已完成�
 - 根因：测试在 `test_api_runs.py` 用 `datetime.now(timezone.utc)` 连续创建两条 run，`/runs/latest` 按 `started_at.desc()` 排序无次级键；Windows 时钟粒度（约 15ms）使两次取时返回相同值 → 排序并列 → 返回顺序不定 → 断言偶发失败。与台账在案的"Windows CI flaky 重跑消失"历史吻合。
 - 修复（用户指令同步应用于本副本与老项目）：`TestCancelFinalizesUnderCelery.setUpClass` 增加类级序号 `_run_seq`，`_make_run` 按序号给 `started_at` 显式加整秒偏移，保证任意时钟粒度下严格递增；不改产品代码与接口合同。两仓库该文件内容一致，修复补丁相同。
 - 验证：两项目本地各跑 `python -m unittest tests.test_api_runs`（老项目 venv、临时 SQLite）均 9/9 OK；远端复验 run `39712759166`（绑定副本 `82fcf09`）**全绿**：Quality windows-latest ✓（1h15m52s，含原失败模块 test_api_runs）、Quality ubuntu-22.04 ✓（42m38s），另有 4 个条件 job（Production integration ×2、Chromium acceptance、Week 11-12 verification）按触发条件跳过（0s）。原 run `39704541195` 的失败 job 复跑被并发策略取消（新推送优先），无独立结论。副本提交 `82fcf09` 已推送；老项目提交 `384fdf2` 仅本地提交、未推送（沿用其批量推送习惯；补丁与 `82fcf09` 完全相同）。事件记录：给老项目追加台账时误用 `git commit --amend`，恰逢并行会话提交 v0.7 方案（`ee7457c`），台账段落被并入该提交——内容无损、归属混合，未做历史重写（仓库有并行写入者，重写风险大于收益）。
+
+## 2026-12-14 移除备份仓库每周定时 CI 触发（冻结快照 vs 漂移外部环境）
+
+- 现象：`Al-Platform_v1` 的 "Cross-platform quality gates" 自 2026-11-15 起每周定时运行连续失败（`ci.yml` 原有 `schedule: cron "0 2 * * 0"`；schedule 事件会额外启用 Production integration / experiment / Chromium acceptance / Week 11-12 等推送时跳过的重型 job）。代码自 `648efc4` 零改动，10 月推送时全绿——失败全部来自外部漂移，非回归：① `test_week12_security_gates` 在 ubuntu+windows 双双失败（'failed' != 'passed'、1 != 0）：该测试运行 `npm audit` 并断言唯一命中为已评审豁免的 react-router 通告，11 月起 npm 通告库新增命中旧版前端依赖的通告 → 多出未豁免项；② Production integration 卡死 "Wait for Celery worker"：docker 构建装到 2026-12 新版本包，pip 报依赖冲突，worker 起不来；③ experiment integration 训练生命周期验证失败，同构建漂移。
+- 决策（用户确认）：本副本为冻结备份，每周重跑冻结代码对抗漂移环境无意义且永久红——移除 `ci.yml` 的 `schedule:` 触发，保留 push / pull_request / workflow_dispatch（手动全量入口不受影响）；`actions-cleanup.yml` 的每周清理保留（10 秒无害且有用）。老仓库的同款 npm audit 时间炸弹在老项目另行处理（用户确认一并处理）。
+- 变更：`.github/workflows/ci.yml` 删除 2 行 schedule 块（YAML 解析校验通过）。注：本次推送仍会触发一次 push CI，Quality job 预期仍因 npm audit 通告漂移报红，属已知外部漂移、非本次改动引入。
