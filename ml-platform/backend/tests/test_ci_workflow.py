@@ -1234,9 +1234,10 @@ class TestActionsQuotaWorkflows(unittest.TestCase):
         contract = load_workflow_contract(CI_WORKFLOW)
         triggers = contract["on"]
 
-        self.assertIn("schedule", triggers)
         self.assertIn("workflow_dispatch", triggers)
-        self.assertEqual(triggers["schedule"][0]["cron"], "0 2 * * 0")
+        # 2026-12-14：移除每周 schedule——冻结快照不应反复用漂移的外部环境
+        # （npm audit 实时通告库、未锁定的 PyPI/docker 依赖）重验自己。
+        self.assertNotIn("schedule", triggers)
 
         mode = triggers["workflow_dispatch"]["inputs"]["mode"]
         self.assertEqual(mode["type"], "choice")
